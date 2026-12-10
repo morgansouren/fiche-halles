@@ -13,6 +13,7 @@ import {
   useStoreApi,
   type Connection,
   type Edge,
+  type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCatalog } from "../domain/CatalogContext";
@@ -35,6 +36,9 @@ import {
   type SavedNode,
 } from "./canvasPersistence";
 import type { DeviceModel } from "../domain/equipment";
+import { buildSubpatchModel, isSubpatchTemplate, type SubpatchSize } from "../domain/subpatch";
+import { SubpatchSizeDialog } from "./SubpatchSizeDialog";
+import type { RectColor } from "./rectColors";
 
 const nodeTypes = { device: DeviceNode, text: TextNode, rect: RectNode };
 const edgeTypes = { patchCable: PatchCableEdge };
@@ -59,6 +63,8 @@ function toSavedNode(node: CanvasNode): SavedNode {
       modelId: node.data.model.id,
       hiddenGroups: node.data.hiddenGroups,
       flipped: node.data.flipped,
+      label: node.data.label,
+      subpatch: node.data.subpatchSize,
     };
   }
   if (node.type === "text") {
@@ -73,7 +79,15 @@ function toSavedNode(node: CanvasNode): SavedNode {
       baseHeight: node.data.baseHeight,
     };
   }
-  return { id: node.id, type: "rect", position: node.position, width: node.width, height: node.height, zIndex: node.zIndex };
+  return {
+    id: node.id,
+    type: "rect",
+    position: node.position,
+    width: node.width,
+    height: node.height,
+    zIndex: node.zIndex,
+    color: node.data.color,
+  };
 }
 
 function FlowCanvasInner() {
@@ -229,6 +243,62 @@ function FlowCanvasInner() {
     [setNodes],
   );
 
+  // Même principe pour le nom donné à une carte (double-clic, DeviceNode.tsx)
+  // — undefined la ramène au nom de son modèle.
+  const onRename = useCallback(
+    (nodeId: string, label: string | undefined) => {
+      setNodes((current) =>
+        current.map((node) => (node.id === nodeId && node.type === "device" ? { ...node, data: { ...node.data, label } } : node)),
+      );
+    },
+    [setNodes],
+  );
+
+  // ...et pour la couleur d'un rectangle (pastilles de sa barre, RectNode.tsx).
+  //
+  // Pourquoi pas updateNodeData de React Flow, qui ferait ça sans passer
+  // de fonction dans `data` ? Il réécrit dans `nodes` le nœud tel que
+  // React Flow l'AFFICHE — c'est-à-dire, pour un appareil, la version de
+  // displayNodes qui porte hideUnusedPorts/usedPortIds. Ces champs dérivés
+  // se retrouveraient figés dans l'état, et la carte continuerait de cacher
+  // ses ports après qu'on a désactivé le mode. setNodes sur notre propre
+  // état ne voit jamais ces champs.
+  const onChangeRectColor = useCallback(
+    (nodeId: string, color: RectColor | undefined) => {
+      setNodes((current) =>
+        current.map((node) => (node.id === nodeId && node.type === "rect" ? { ...node, data: { ...node.data, color } } : node)),
+      );
+    },
+    [setNodes],
+  );
+
+  // Fabrique une carte d'appareil avec ses fonctions rebranchées — commun à
+  // la pose (onDrop, sous-patch) et à la restauration du schéma enregistré,
+  // qui ne diffèrent que par l'état de départ (groupes, inversion, nom...).
+  const buildDeviceNode = useCallback(
+    (
+      id: string,
+      position: XYPosition,
+      model: DeviceModel,
+      state: { hiddenGroups?: DeviceNodeType["data"]["hiddenGroups"]; flipped?: boolean; label?: string; subpatchSize?: SubpatchSize } = {},
+    ): DeviceNodeType => ({
+      id,
+      type: "device",
+      position,
+      data: {
+        model,
+        hiddenGroups: state.hiddenGroups ?? defaultHiddenGroups(model),
+        flipped: state.flipped,
+        label: state.label,
+        subpatchSize: state.subpatchSize,
+        onToggleGroup: (group) => onToggleGroup(id, group),
+        onToggleFlip: () => onToggleFlip(id),
+        onRename: (label) => onRename(id, label),
+      },
+    }),
+    [onToggleGroup, onToggleFlip, onRename],
+  );
+
   // Même principe pour le texte d'une note : chaque TextNode reçoit sa
   // propre fermeture au moment de sa création (voir onPaneClick).
   const onChangeText = useCallback(
@@ -288,18 +358,12 @@ function FlowCanvasInner() {
         if (saved.type === "device") {
           if (!model) return [];
           return [
-            {
-              id,
-              type: "device",
-              position: saved.position,
-              data: {
-                model,
-                hiddenGroups: saved.hiddenGroups,
-                flipped: saved.flipped,
-                onToggleGroup: (group) => onToggleGroup(id, group),
-                onToggleFlip: () => onToggleFlip(id),
-              },
-            },
+            buildDeviceNode(id, saved.position, model, {
+              hiddenGroups: saved.hiddenGroups,
+              flipped: saved.flipped,
+              label: saved.label,
+              subpatchSize: saved.subpatch,
+            }),
           ];
         }
         if (saved.type === "text") {
@@ -321,14 +385,22 @@ function FlowCanvasInner() {
           ];
         }
         return [
-          { id, type: "rect", position: saved.position, width: saved.width, height: saved.height, zIndex: saved.zIndex, data: {} },
+          {
+            id,
+            type: "rect",
+            position: saved.position,
+            width: saved.width,
+            height: saved.height,
+            zIndex: saved.zIndex,
+            data: { color: saved.color, onChangeColor: (color) => onChangeRectColor(id, color) },
+          },
         ];
       };
       setNodes(restoredNodes.flatMap(hydrate));
       setEdges(restoredEdges);
     }
     setRestored(true);
-  }, [restored, savedCanvas, catalog, setNodes, setEdges, onToggleGroup, onToggleFlip, onChangeText, onAutoFitText]);
+  }, [restored, savedCanvas, catalog, setNodes, setEdges, buildDeviceNode, onChangeRectColor, onChangeText, onAutoFitText]);
 
   // Enregistrement automatique à chaque changement (y compris à chaque
   // frame d'un déplacement — un instantané de quelques dizaines de nœuds
@@ -349,6 +421,15 @@ function FlowCanvasInner() {
     setEdges([]);
   }, [setNodes, setEdges]);
 
+  // Sous-patch lâché sur le canevas, en attente de sa taille : la carte
+  // n'existe pas encore, seule la boîte de dialogue s'affiche. null = pas
+  // de dialogue ouvert.
+  const [pendingSubpatch, setPendingSubpatch] = useState<{ template: DeviceModel; position: XYPosition } | null>(null);
+  // La dernière taille choisie est reproposée au sous-patch suivant (on en
+  // pose souvent plusieurs identiques d'affilée). Pas enregistrée : propre
+  // à la session.
+  const [lastSubpatchSize, setLastSubpatchSize] = useState<SubpatchSize>({ inputs: 8, outputs: 4 });
+
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault();
@@ -357,21 +438,26 @@ function FlowCanvasInner() {
       if (!model) return;
 
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-      const id = nextNodeId("device");
-      const newNode: DeviceNodeType = {
-        id,
-        type: "device",
-        position,
-        data: {
-          model,
-          hiddenGroups: defaultHiddenGroups(model),
-          onToggleGroup: (group) => onToggleGroup(id, group),
-          onToggleFlip: () => onToggleFlip(id),
-        },
-      };
+      if (isSubpatchTemplate(model)) {
+        setPendingSubpatch({ template: model, position });
+        return;
+      }
+      const newNode = buildDeviceNode(nextNodeId("device"), position, model);
       setNodes((current) => current.concat(newNode));
     },
-    [screenToFlowPosition, setNodes, onToggleGroup, onToggleFlip, catalog],
+    [screenToFlowPosition, setNodes, buildDeviceNode, catalog],
+  );
+
+  const onConfirmSubpatch = useCallback(
+    (size: SubpatchSize) => {
+      if (!pendingSubpatch) return;
+      const model = buildSubpatchModel(pendingSubpatch.template, size);
+      const newNode = buildDeviceNode(nextNodeId("device"), pendingSubpatch.position, model, { subpatchSize: size });
+      setNodes((current) => current.concat(newNode));
+      setLastSubpatchSize(size);
+      setPendingSubpatch(null);
+    },
+    [pendingSubpatch, buildDeviceNode, setNodes],
   );
 
   // Outil "Texte" : un clic sur le canevas (pane) pose une note vide, déjà
@@ -430,11 +516,11 @@ function FlowCanvasInner() {
         width: RECT_MIN_SIZE,
         height: RECT_MIN_SIZE,
         zIndex: -1,
-        data: {},
+        data: { onChangeColor: (color) => onChangeRectColor(id, color) },
       };
       setNodes((current) => current.map((node): CanvasNode => ({ ...node, selected: false })).concat(newNode));
     },
-    [activeTool, screenToFlowPosition, setNodes],
+    [activeTool, screenToFlowPosition, setNodes, onChangeRectColor],
   );
 
   const onCanvasMouseMove = useCallback(
@@ -548,6 +634,13 @@ function FlowCanvasInner() {
           />
         </Panel>
       </ReactFlow>
+      {pendingSubpatch && (
+        <SubpatchSizeDialog
+          initialSize={lastSubpatchSize}
+          onConfirm={onConfirmSubpatch}
+          onCancel={() => setPendingSubpatch(null)}
+        />
+      )}
     </div>
   );
 }

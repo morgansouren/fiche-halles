@@ -62,6 +62,31 @@
   text-align: center;
 }
 
+/* Carte renommée (ex. "Kick") : le nom du modèle reste lisible juste
+   dessous, en plus petit — on sait toujours quel appareil c'est. */
+.device-node-title-model {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* Champ de renommage, à la place du nom : même police que le titre, juste
+   un soulignement pour montrer qu'on édite. field-sizing: content fait
+   suivre sa largeur au texte tapé (la carte s'élargit avec lui). */
+.device-node-title-input {
+  flex: 1;
+  field-sizing: content;
+  min-width: 6ch;
+  padding: 0;
+  font: inherit;
+  text-align: center;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed currentColor;
+  outline: none;
+}
+
 /* Même aspect que les boutons de groupe (.device-node-toggle) ; inversé,
    il prend aussi leur état actif (jaune) — on voit d'un coup d'œil quelles
    cartes sont retournées. Placé dans le titre, il en prend la couleur. */
@@ -298,14 +323,44 @@
    large que le fût. */
 .device-node-art-mic {
   position: relative;
-  padding-left: 42px;
-  border-radius: 24px 10px 10px 24px;
+  padding-left: 24px;
+  border-radius: 16px 8px 8px 16px;
 }
 
 .device-node-art-mic.device-node-flipped {
   padding-left: 0;
-  padding-right: 42px;
-  border-radius: 10px 24px 24px 10px;
+  padding-right: 24px;
+  border-radius: 8px 16px 16px 8px;
+}
+
+/* Cartes compactes (MIC, DI) : on en pose vite une quinzaine autour d'un
+   sous-patch, elles doivent rester bien plus petites qu'une console ou un
+   boîtier. Texte et marges réduits ; les pastilles de port, elles, gardent
+   leur taille (cible à attraper à la souris). Le petit nom du modèle sous
+   un nom donné ("Kick" / "MIC") disparaît : le dessin dit déjà ce que
+   c'est. */
+.device-node-art-mic .device-node-title,
+.device-node-art-di .device-node-title {
+  gap: 4px;
+  padding-block: 2px;
+  font-size: 11px;
+}
+
+.device-node-art-mic .device-node-port,
+.device-node-art-di .device-node-port {
+  padding-block: 1px;
+  font-size: 10px;
+}
+
+.device-node-art-mic .device-node-title-model,
+.device-node-art-di .device-node-title-model {
+  display: none;
+}
+
+.device-node-art-mic .device-node-flip,
+.device-node-art-di .device-node-flip {
+  font-size: 9px;
+  padding: 0 2px;
 }
 
 /* Trois couches au-dessus de l'argent de la grille : reflet en haut à
@@ -314,23 +369,23 @@
 .device-node-mic-head {
   position: absolute;
   top: 50%;
-  left: -8px;
-  width: 54px;
-  height: 54px;
+  left: -5px;
+  width: 32px;
+  height: 32px;
   translate: 0 -50%;
   border-radius: 50%;
   border: 1px solid var(--device-text-light);
   background:
     radial-gradient(circle at 34% 30%, var(--device-mic-shine), transparent 42%),
     radial-gradient(circle closest-side, transparent 62%, var(--device-mic-shade) 100%),
-    repeating-linear-gradient(45deg, var(--device-mic-mesh) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(-45deg, var(--device-mic-mesh) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(45deg, var(--device-mic-mesh) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, var(--device-mic-mesh) 0 1px, transparent 1px 3px),
     var(--device-mic-grille);
 }
 
 .device-node-art-mic.device-node-flipped .device-node-mic-head {
   left: auto;
-  right: -8px;
+  right: -5px;
 }
 
 /* DI BSS AR-133 : extrusion bleu-vert entre deux joues noires — là où
@@ -342,16 +397,16 @@
 .device-node-art-di {
   border-radius: 6px;
   box-shadow:
-    inset 10px 0 0 var(--device-di-cheek),
-    inset -10px 0 0 var(--device-di-cheek);
+    inset 7px 0 0 var(--device-di-cheek),
+    inset -7px 0 0 var(--device-di-cheek);
 }
 
 .device-node-art-di .device-node-title {
-  padding-inline: 15px;
+  padding-inline: 11px;
 }
 
 .device-node-art-di .device-node-port {
-  gap: 12px;
+  gap: 9px;
 }
 
 /* Instrument : un clavier en bas de façade. Deux couches : les touches

@@ -12,7 +12,7 @@ export const catalog: DeviceModel[] = [
     name: "MIC",
     discipline: "son",
     category: "source",
-    ports: [{ id: "analog-out", label: "Analog Out", protocol: "Analog", direction: "out", alwaysVisible: true }],
+    ports: [{ id: "analog-out", label: "Aout", protocol: "Analog", direction: "out", alwaysVisible: true }],
   },
   {
     id: "instrument",
@@ -30,9 +30,21 @@ export const catalog: DeviceModel[] = [
     discipline: "son",
     category: "source",
     ports: [
-      { id: "analog-in", label: "Analog In", protocol: "Analog", direction: "in", alwaysVisible: true },
-      { id: "analog-out", label: "Analog Out", protocol: "Analog", direction: "out", alwaysVisible: true },
+      { id: "analog-in", label: "Ain", protocol: "Analog", direction: "in", alwaysVisible: true },
+      { id: "analog-out", label: "Aout", protocol: "Analog", direction: "out", alwaysVisible: true },
+      // Link (thru) : recopie de l'entrée, part vers l'ampli de backline.
+      { id: "link", label: "Link", protocol: "Analog", direction: "out", alwaysVisible: true },
     ],
+  },
+  // Sous-patch (boîtier de scène) : gabarit sans port — le nombre
+  // d'entrées/sorties est demandé à chaque pose sur le canevas, et les
+  // ports fabriqués à ce moment-là (voir domain/subpatch.ts).
+  {
+    id: "subpatch",
+    name: "Sous-patch",
+    discipline: "son",
+    category: "subpatch",
+    ports: [],
   },
   {
     id: "speaker-active",

@@ -19,16 +19,33 @@
 
 import type { Edge, Viewport, XYPosition } from "@xyflow/react";
 import type { DeviceModel } from "../domain/equipment";
+import { buildSubpatchModel, type SubpatchSize } from "../domain/subpatch";
 import type { HiddenGroups } from "./portVisibility";
+import type { RectColor } from "./rectColors";
 
 const STORAGE_KEY = "fiche-halles:canvas";
 
 // Numéro de format : si la forme de l'instantané change un jour, un
-// ancien enregistrement est ignoré plutôt que mal relu.
+// ancien enregistrement est ignoré plutôt que mal relu. Ajouter un champ
+// facultatif (nom de carte, couleur de rectangle, taille de sous-patch)
+// ne casse pas la relecture d'un ancien enregistrement : pas de changement
+// de numéro pour ça.
 const FORMAT_VERSION = 1;
 
 export type SavedNode =
-  | { id: string; type: "device"; position: XYPosition; modelId: string; hiddenGroups: HiddenGroups; flipped?: boolean }
+  | {
+      id: string;
+      type: "device";
+      position: XYPosition;
+      modelId: string;
+      hiddenGroups: HiddenGroups;
+      flipped?: boolean;
+      // Nom donné à CETTE carte (double-clic sur la carte, ex. "Kick").
+      label?: string;
+      // Sous-patch uniquement : ses ports sont refabriqués à partir de
+      // cette taille au chargement (voir restoreCanvas).
+      subpatch?: SubpatchSize;
+    }
   | {
       id: string;
       type: "text";
@@ -39,7 +56,7 @@ export type SavedNode =
       baseWidth?: number;
       baseHeight?: number;
     }
-  | { id: string; type: "rect"; position: XYPosition; width?: number; height?: number; zIndex?: number };
+  | { id: string; type: "rect"; position: XYPosition; width?: number; height?: number; zIndex?: number; color?: RectColor };
 
 export interface SavedEdge {
   id: string;
@@ -103,8 +120,11 @@ export function restoreCanvas(
   const portIdsByNode = new Map<string, Set<string> | null>();
   for (const node of saved.nodes) {
     if (node.type === "device") {
-      const model = modelsById.get(node.modelId);
-      if (!model) continue;
+      const template = modelsById.get(node.modelId);
+      if (!template) continue;
+      // Un sous-patch n'a pas de ports au catalogue : on les refabrique
+      // AVANT de vérifier les câbles, sinon tous les siens seraient écartés.
+      const model = node.subpatch ? buildSubpatchModel(template, node.subpatch) : template;
       nodes.push({ saved: node, model });
       portIdsByNode.set(node.id, new Set(model.ports.map((port) => port.id)));
     } else {

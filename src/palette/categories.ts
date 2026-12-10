@@ -18,6 +18,7 @@ export const disciplineCategories: Record<Discipline, DeviceCategory[]> = {
 // (tel que tapé) sert alors directement de libellé.
 const categoryLabels: Record<string, string> = {
   source: "Sources",
+  subpatch: "Sous-patchs",
   console: "Consoles",
   converter: "Boîtiers / convertisseurs",
   speaker: "Enceintes",

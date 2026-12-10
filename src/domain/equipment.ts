@@ -46,6 +46,13 @@ export interface Port {
   // bouton avec — ex. le Minijack du Macbook, seule sortie analogique,
   // qu'un bouton "Aout 1" ne ferait que cacher sans rien gagner.
   alwaysVisible?: boolean;
+  // Colonne imposée sur la carte, avant inversion ⇄ (qui l'échange comme
+  // les autres). Absente : déduite du sens (entrées à gauche, sorties et
+  // inout à droite). Sert quand le côté physique du boîtier compte plus
+  // que le sens du signal — ex. un sous-patch : XLR In et XLR Out côté
+  // scène, Aout et Ain côté DL (domain/subpatch.ts). Purement d'affichage,
+  // n'intervient dans aucune règle de connexion.
+  column?: "left" | "right";
 }
 
 // Catégories connues (autocomplétion) + n'importe quelle chaîne — un
@@ -56,6 +63,7 @@ export interface Port {
 // (un simple `string` ferait perdre l'autocomplétion).
 export type DeviceCategory =
   | "source"
+  | "subpatch"
   | "console"
   | "converter"
   | "speaker"

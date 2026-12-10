@@ -1,6 +1,7 @@
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import type { DeviceModel, Port } from "../domain/equipment";
+import type { SubpatchSize } from "../domain/subpatch";
 import { protocolBackground, protocolStrokeColors } from "./protocolColors";
 import { deviceArt, deviceCardStyle } from "./deviceColors";
 import { portGroupColor, hasKnownPortGroupColor } from "./portGroupColors";
@@ -25,6 +26,15 @@ export type DeviceNodeType = Node<
     // droit au lieu de contourner une des deux boîtes. Absent = non inversé.
     flipped?: boolean;
     onToggleFlip: () => void;
+    // Nom propre à CETTE carte (ex. "Kick", "Snare" sur un MIC), donné par
+    // double-clic — remplace le nom du modèle en titre, qui passe en petit
+    // dessous. Absent = nom du modèle seul.
+    label?: string;
+    onRename: (label: string | undefined) => void;
+    // Sous-patch uniquement : la taille choisie à la pose, d'où ses ports
+    // ont été fabriqués (`model` contient déjà ces ports) — gardée à part
+    // pour pouvoir les refabriquer au rechargement (canvasPersistence.ts).
+    subpatchSize?: SubpatchSize;
     // Calculés par FlowCanvas.tsx à partir de `edges` à chaque rendu (pas
     // stockés dans l'état persistant du nœud) — voir l'outil "Masquer les
     // ports inutilisés" de la barre d'outils. Absents (undefined) tant que
@@ -36,11 +46,11 @@ export type DeviceNodeType = Node<
 >;
 
 // Les ports "in" apparaissent à gauche, les ports "out" et "inout" à droite
-// — ou l'inverse si la carte est inversée (bouton ⇄ du titre).
+// — sauf colonne imposée par le port (Port.column, ex. sous-patch) — ou
+// l'inverse si la carte est inversée (bouton ⇄ du titre).
 function positionFor(port: Port, flipped: boolean): Position {
-  const inSide = flipped ? Position.Right : Position.Left;
-  const outSide = flipped ? Position.Left : Position.Right;
-  return port.direction === "in" ? inSide : outSide;
+  const onLeft = port.column ? port.column === "left" : port.direction === "in";
+  return onLeft !== flipped ? Position.Left : Position.Right;
 }
 
 function handleTypeFor(port: Port): "source" | "target" {
@@ -114,8 +124,41 @@ function groupTogglesByFamily(groups: PortGroupDef[]): PortGroupDef[][] {
 }
 
 export function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
-  const { model, hiddenGroups, onToggleGroup, hideUnusedPorts, usedPortIds, onToggleFlip } = data;
+  const { model, hiddenGroups, onToggleGroup, hideUnusedPorts, usedPortIds, onToggleFlip, label, onRename } = data;
   const flipped = data.flipped ?? false;
+
+  // Renommage : double-clic n'importe où sur la carte (sauf sur un bouton
+  // ou une pastille de port, qui ont leur propre rôle) → champ de saisie à
+  // la place du nom. Entrée ou clic ailleurs valide, Échap annule. Pas de
+  // zoom parasite : React Flow pose la classe "nopan" sur tout nœud
+  // déplaçable, et son filtre de zoom ignore le double-clic sur un "nopan".
+  const [editing, setEditing] = useState(false);
+  // Échap démonte le champ ; s'il perdait le focus à ce moment-là, le blur
+  // validerait quand même — ce drapeau l'en empêche.
+  const cancelledRef = useRef(false);
+
+  function startEditing(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest("button, .react-flow__handle")) return;
+    cancelledRef.current = false;
+    setEditing(true);
+  }
+
+  function commit(value: string) {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const trimmed = value.trim();
+    // Vider le champ (ou retaper le nom du modèle) revient au nom d'origine.
+    onRename(trimmed && trimmed !== model.name ? trimmed : undefined);
+    setEditing(false);
+  }
+
+  function onNameKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") commit(event.currentTarget.value);
+    if (event.key === "Escape") {
+      cancelledRef.current = true;
+      setEditing(false);
+    }
+  }
   // Une rangée horizontale, tous les ports toujours visibles, aucun
   // bouton de groupe — pour les appareils dont les ports se présentent
   // ainsi physiquement (switches réseau, racks HF...), pas seulement les
@@ -170,12 +213,32 @@ export function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
     <div
       className={["device-node", art && `device-node-art-${art}`, flipped && "device-node-flipped"].filter(Boolean).join(" ")}
       style={deviceCardStyle(model)}
+      onDoubleClick={startEditing}
     >
       {/* La grille du micro est côté entrées (à l'opposé de sa sortie XLR) :
           inverser la carte la fait passer de l'autre côté (voir CSS). */}
       {art === "mic" && <span className="device-node-mic-head" aria-hidden />}
       <div className="device-node-title">
-        <span className="device-node-title-name">{model.name}</span>
+        {editing ? (
+          // "nodrag" : sélectionner du texte à la souris dans le champ ne
+          // doit pas déplacer la carte. La touche Suppr/Retour arrière, elle,
+          // ne supprime pas le nœud : React Flow ignore les touches tapées
+          // dans un champ de saisie.
+          <input
+            className="device-node-title-input nodrag"
+            defaultValue={label ?? model.name}
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={onNameKeyDown}
+            onBlur={(event) => commit(event.currentTarget.value)}
+            aria-label={`Nom de la carte ${model.name}`}
+          />
+        ) : (
+          <span className="device-node-title-name" title="Double-cliquer pour renommer">
+            {label ?? model.name}
+            {label && <span className="device-node-title-model">{model.name}</span>}
+          </span>
+        )}
         {/* Pas de bouton sur une carte horizontale : ses ports sont tous en
             bas, il n'y a pas de gauche/droite à échanger. */}
         {!isHorizontal && (

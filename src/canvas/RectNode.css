@@ -8,9 +8,17 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  border: 2px solid var(--rect-outline);
+  border: 2px solid var(--rect-color, var(--rect-outline));
   border-radius: 2px;
   background: transparent;
+}
+
+/* Rectangle coloré (--rect-color posé en inline par RectNode.tsx) : la
+   bordure prend la couleur, et l'intérieur un voile très léger de la même
+   teinte — de quoi lire une zone d'un coup d'œil sans gêner la lecture
+   des cartes posées dessus (il reste sous elles, zIndex -1). */
+.rect-node-colored {
+  background: color-mix(in srgb, var(--rect-color) 14%, transparent);
 }
 
 /* Même halo que les câbles au survol (voir .react-flow__edge:hover dans
@@ -21,7 +29,7 @@
    ports : une transition sur un état visuel proche a déjà provoqué un
    blocage à mi-chemin). */
 .rect-node:hover {
-  box-shadow: 0 0 3px var(--rect-outline), 0 0 8px var(--rect-outline);
+  box-shadow: 0 0 3px var(--rect-color, var(--rect-outline)), 0 0 8px var(--rect-color, var(--rect-outline));
 }
 
 /* Barre d'outils flottante (React Flow NodeToolbar — rendue en portail,
@@ -52,6 +60,41 @@
 
 .rect-node-toolbar-select {
   cursor: default;
+}
+
+/* Pastilles de couleur : séparées des boutons d'export par un trait. */
+.rect-node-swatches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--surface-panel-border);
+}
+
+.rect-node-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--rect-color);
+  background-clip: padding-box;
+  cursor: pointer;
+}
+
+/* "Sans couleur" : un rond vide au contour par défaut du rectangle. */
+.rect-node-swatch-none {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--rect-outline);
+}
+
+.rect-node-swatch:hover {
+  border-color: var(--text-secondary);
+}
+
+.rect-node-swatch-active {
+  border-color: var(--accent);
 }
 
 .rect-node-toolbar-button:hover:not(:disabled) {

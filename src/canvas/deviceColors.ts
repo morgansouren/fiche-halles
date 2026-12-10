@@ -56,6 +56,10 @@ const LOOK_BY_MODEL_ID: Record<string, DeviceLook> = {
   "mic": "mic",
   "di": "di",
   "instrument": "synth",
+  // Boîtier de scène : caisson acier noir, comme le châssis noir mat d'une
+  // M32R/DL16 — même apparence plutôt qu'une nouvelle paire de tokens. Sa
+  // couleur "de zone" vient du rectangle de couleur qu'on trace autour.
+  "subpatch": "midas-black",
   "midas-hd96": "hd96",
   "midas-pro1": "pro1",
   "midas-m32r": "midas-black",

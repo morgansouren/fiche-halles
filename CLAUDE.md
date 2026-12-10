@@ -122,6 +122,43 @@ see below) injects `hideUnusedPorts` + a live `usedPortIds` set into each device
 render; `DeviceNode.tsx` combines that with the group-hidden filter (`isUsed`, checked in addition to,
 not instead of, group visibility) and also hides the toggle-button bar entirely while it's on.
 
+### Sub-patches (`domain/subpatch.ts`, `canvas/SubpatchSizeDialog.tsx`)
+
+A sub-patch (passive stage box) is sized **per instance, at drop**: the catalog holds a single
+port-less template (`id: "subpatch"`, category `subpatch`), and dropping it opens
+`SubpatchSizeDialog` (inputs/outputs, 0–48 each, ≥ 1 total; the last size is re-offered for the
+session). `onDrop` in `FlowCanvas.tsx` only stores `pendingSubpatch`; the card is created by
+`onConfirmSubpatch` with `buildSubpatchModel(template, size)`, named e.g. "Sous-patch 6/4". Only the
+size is persisted (`SavedNode.subpatch`): `restoreCanvas` rebuilds the ports **before** filtering
+edges, or every cable of the box would be dropped as pointing at a missing port.
+
+Wiring is **channel by channel** (user's choice over a single multipair port, so a mic → box → DL
+input stays traceable for the future written spec): each channel exists on both sides with opposite
+directions, named by the user (keep verbatim) — `XLR In n` (in, the mic) / `Aout n` (out, id
+`in-n-dl`, to the DL); `Ain n` (in, id `out-n-dl`, the DL return) / `XLR Out n` (out, to the wedge).
+An earlier version gave both sides the same label (`In n`/`In n`), which read as doubled ports.
+Ids were kept across that rename so saved cables survive. Columns follow the box's **physical side**,
+not signal direction: stage side left (`XLR In`, then `XLR Out`), DL side right (`Aout`, then
+`Ain`) — via the presentation-only `Port.column` override, which `positionFor` in `DeviceNode.tsx`
+uses instead of direction when set (⇄ still swaps it). Ports are ordered so each
+card row shows both ends of one channel, and all are `alwaysVisible` (no Ain/Aout toggles — they
+would also mix stage inputs with DL returns, both `in`). The look reuses `midas-black` (black steel
+box); the zone colour comes from a coloured rectangle drawn around it.
+
+### Per-card name and rectangle colour
+
+Any device card can be renamed by double-clicking it (not on a button/handle): `data.label`,
+persisted, shown as the title with the model name in small underneath; empty or equal to the model
+name clears it. No zoom on double-click because React Flow adds `nopan` to draggable nodes and its
+zoom filter skips `nopan` targets. Rectangles get a colour from a fixed 8-colour palette in their
+`NodeToolbar` (`canvas/rectColors.ts`, tokens `--bp-rect-*` / `--rect-*`, darker overrides in
+`[data-theme="print"]`); `--rect-color` is set inline and drives border, a 14% fill and the hover halo.
+
+Both go through `onRename` / `onChangeRectColor` closures in `data` + `setNodes`, like
+`onToggleFlip` — **not React Flow's `updateNodeData`**: that writes back the node as React Flow
+*renders* it, i.e. the `displayNodes` version carrying the derived `hideUnusedPorts`/`usedPortIds`,
+which would then get frozen into `nodes` state (ports staying hidden after the mode is turned off).
+
 ### Routing (`canvas/routing.ts`)
 
 Pure geometry, no React/React Flow imports. A* pathfinding on a grid for cable paths that avoid
@@ -216,6 +253,12 @@ in `theme.css`), never `clip-path` — it would also crop the port dots straddli
 The art lives *inside* the card so it counts in the card's size (and in the routing obstacle); the
 mic head overflows by a few px and the selection halo stays rectangular (accepted). Palette entries
 show the look colours only, not the shapes.
+
+MIC and DI cards are deliberately **compact** (smaller title/port text and padding, 32px mic head,
+7px DI cheeks, small ⇄, no model-name subtitle under a given name — the drawing already says what it
+is): a dozen-plus are dropped around a sub-patch at once and must stay much smaller than consoles
+or boxes (MIC ≈ 78×36px). Port dots keep their normal size (mouse target). Their ports are labelled
+`Ain`/`Aout` (+ `Link`, the DI's thru out) at the user's request; ids stay `analog-in`/`analog-out`.
 
 The Yamaha MG16XU (`mg` look: MG-series blue title + accent) is a **temporary** entry for an intern's
 show, marked as such in `catalog.ts` — remove its block, its `deviceColors.ts` lines and the `mg`
@@ -398,6 +441,7 @@ The diagram (nodes, edges, viewport) is autosaved to `localStorage` (`fiche-hall
   `useNodesState`. A `restored` state flag, set in the same effect as `setNodes`/`setEdges` (batched
   into one render), gates the save effect — otherwise the empty first render overwrites the save.
   The viewport goes through `defaultViewport`, read once via `useState(loadCanvas)`.
+- Optional fields added later (`label`, `subpatch`, rect `color`) need no version bump.
 - `nodeIdCounter` is bumped past the highest restored id number (`highestNodeNumber`), else new nodes
   collide with restored ids. Adding a new node type means extending `SavedNode`, `toSavedNode` and
   the hydrate step. The toolbar's "Nouveau schéma" (with `confirm`) is the only way to clear it all.

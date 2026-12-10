@@ -1,9 +1,20 @@
 import { useState } from "react";
 import { NodeResizer, NodeToolbar, Position, useStore, useViewport, type Node, type NodeProps } from "@xyflow/react";
 import { downloadZoneAsPdf, printZone, type ExportBounds, type PageSize } from "./exportPrint";
+import { RECT_COLORS, rectColorStyle, type RectColor } from "./rectColors";
 import "./RectNode.css";
 
-export type RectNodeType = Node<Record<string, never>, "rect">;
+export type RectNodeType = Node<
+  {
+    // Absente : contour neutre par défaut (blanc à l'écran, noir à
+    // l'impression), comme avant l'ajout des couleurs.
+    color?: RectColor;
+    // Fermeture posée par FlowCanvas.tsx, même principe que onToggleFlip
+    // d'un appareil : passe par setNodes sur l'état contrôlé du canevas.
+    onChangeColor: (color: RectColor | undefined) => void;
+  },
+  "rect"
+>;
 
 // Taille plancher à la création/au redimensionnement — un simple repère
 // pour ne jamais finir avec un rectangle invisible (largeur/hauteur nulles).
@@ -24,7 +35,8 @@ const TOOLBAR_SPACE_PX = 60;
 // coordonnées canevas, voir exportPrint.ts) propose Imprimer/PDF au
 // format choisi — l'app recadre et met à l'échelle elle-même, pas besoin
 // de le faire à la main.
-export function RectNode({ id, selected, positionAbsoluteX, positionAbsoluteY, width, height }: NodeProps<RectNodeType>) {
+export function RectNode({ id, data, selected, positionAbsoluteX, positionAbsoluteY, width, height }: NodeProps<RectNodeType>) {
+  const { color, onChangeColor } = data;
   const [pageSize, setPageSize] = useState<PageSize>("a4");
   const [busy, setBusy] = useState(false);
 
@@ -63,7 +75,7 @@ export function RectNode({ id, selected, positionAbsoluteX, positionAbsoluteY, w
   }
 
   return (
-    <div className="rect-node">
+    <div className={["rect-node", color && "rect-node-colored"].filter(Boolean).join(" ")} style={rectColorStyle(color)}>
       {/* Bottom par défaut (pas Top) + z-index explicite : le NodeToolbar de
           React Flow est porté dans .react-flow__renderer, dont le z-index
           (4, fixé par la librairie) est structurellement inférieur à celui
@@ -84,6 +96,26 @@ export function RectNode({ id, selected, positionAbsoluteX, positionAbsoluteY, w
         className="rect-node-toolbar nodrag nopan"
         style={{ zIndex: 1000 }}
       >
+        <div className="rect-node-swatches" role="group" aria-label="Couleur du rectangle">
+          <button
+            type="button"
+            className={["rect-node-swatch", "rect-node-swatch-none", !color && "rect-node-swatch-active"].filter(Boolean).join(" ")}
+            onClick={() => onChangeColor(undefined)}
+            title="Sans couleur"
+            aria-pressed={!color}
+          />
+          {RECT_COLORS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className={["rect-node-swatch", color === option.id && "rect-node-swatch-active"].filter(Boolean).join(" ")}
+              style={rectColorStyle(option.id)}
+              onClick={() => onChangeColor(option.id)}
+              title={option.label}
+              aria-pressed={color === option.id}
+            />
+          ))}
+        </div>
         <select
           className="rect-node-toolbar-select"
           value={pageSize}

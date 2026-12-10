@@ -180,6 +180,19 @@
      une couleur d'interaction, juste le repère visuel d'un cadre. */
   --bp-rect-outline: #ffffff;
 
+  /* couleurs au choix d'un rectangle (zones de scène, sous-patchs) — même
+     luminosité/saturation pour toutes, assez claires pour ressortir sur le
+     bleu marine. Tokens dédiés : pas les --bp-signal-* (un changement de
+     couleur de protocole ne doit jamais repeindre les zones). */
+  --bp-rect-red:    oklch(70% 0.17 25);
+  --bp-rect-orange: oklch(76% 0.15 60);
+  --bp-rect-yellow: oklch(88% 0.15 100);
+  --bp-rect-green:  oklch(76% 0.15 145);
+  --bp-rect-cyan:   oklch(80% 0.12 200);
+  --bp-rect-blue:   oklch(70% 0.14 255);
+  --bp-rect-violet: oklch(70% 0.15 305);
+  --bp-rect-pink:   oklch(74% 0.15 350);
+
   --bp-font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
   --bp-grid-size: 32px;
   --bp-radius: 0px;          /* esprit calque de plan, pas de coins arrondis */
@@ -203,6 +216,14 @@
   --font-technical: var(--bp-font-mono);
 
   --rect-outline: var(--bp-rect-outline);
+  --rect-red:    var(--bp-rect-red);
+  --rect-orange: var(--bp-rect-orange);
+  --rect-yellow: var(--bp-rect-yellow);
+  --rect-green:  var(--bp-rect-green);
+  --rect-cyan:   var(--bp-rect-cyan);
+  --rect-blue:   var(--bp-rect-blue);
+  --rect-violet: var(--bp-rect-violet);
+  --rect-pink:   var(--bp-rect-pink);
 
   /* protocole → couleur (câbles, pastilles de port, légende) */
   --signal-aes50:     var(--bp-signal-aes50);
@@ -459,6 +480,16 @@
 
   --edge-default-stroke: #888888;
   --rect-outline:         #111111;
+  /* zones colorées : mêmes teintes, assombries pour rester visibles sur
+     blanc (le jaune écran, très clair, y disparaîtrait). */
+  --rect-red:    oklch(55% 0.19 25);
+  --rect-orange: oklch(62% 0.17 55);
+  --rect-yellow: oklch(68% 0.15 95);
+  --rect-green:  oklch(55% 0.15 145);
+  --rect-cyan:   oklch(58% 0.11 205);
+  --rect-blue:   oklch(52% 0.16 255);
+  --rect-violet: oklch(52% 0.17 305);
+  --rect-pink:   oklch(58% 0.18 350);
 
   --signal-aes50:     oklch(55% 0.13 195);
   --signal-dante:     oklch(55% 0.13 255);
