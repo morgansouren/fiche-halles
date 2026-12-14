@@ -32,9 +32,12 @@ import {
   loadCanvas,
   restoreCanvas,
   saveCanvas,
+  snapshotCanvas,
   toSavedEdge,
+  type SavedCanvas,
   type SavedNode,
 } from "./canvasPersistence";
+import { buildSchemaFile, parseSchemaFile, saveSchemaToDisk } from "./schemaFile";
 import type { DeviceModel } from "../domain/equipment";
 import { buildSubpatchModel, isSubpatchTemplate, type SubpatchSize } from "../domain/subpatch";
 import { SubpatchSizeDialog } from "./SubpatchSizeDialog";
@@ -93,7 +96,7 @@ function toSavedNode(node: CanvasNode): SavedNode {
 function FlowCanvasInner() {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const { screenToFlowPosition, getViewport } = useReactFlow();
+  const { screenToFlowPosition, getViewport, setViewport } = useReactFlow();
   // Schéma enregistré lors de la dernière visite, lu une seule fois (au
   // premier rendu) — sert à la fois à la vue de départ (defaultViewport,
   // qui doit être connue dès ce premier rendu) et aux nœuds/câbles,
@@ -104,7 +107,7 @@ function FlowCanvasInner() {
   // vide du tout premier rendu.
   const [restored, setRestored] = useState(false);
   const storeApi = useStoreApi();
-  const { catalog } = useCatalog();
+  const { catalog, customDeviceIds, addCustomDevice } = useCatalog();
   // Par défaut, glisser sur le canevas déplace la vue (comportement React
   // Flow standard). En mode sélection, un glisser-clic-gauche trace une
   // boîte de sélection à la place ; le déplacement reste possible au
@@ -348,11 +351,14 @@ function FlowCanvasInner() {
   // React regroupe les trois mises à jour en un seul rendu, donc
   // l'enregistrement (effet suivant) ne voit jamais `restored` à vrai
   // avec des nœuds encore vides.
-  useEffect(() => {
-    if (restored) return;
-    if (savedCanvas) {
-      const { nodes: restoredNodes, edges: restoredEdges } = restoreCanvas(savedCanvas, catalog);
-      nodeIdCounter = Math.max(nodeIdCounter, highestNodeNumber(savedCanvas.nodes));
+  //
+  // Le chargement lui-même (applySavedCanvas) sert aussi à l'ouverture d'un
+  // fichier (onOpenFile plus bas) : même instantané, mêmes règles. Il
+  // renvoie le nombre d'appareils écartés faute de modèle au catalogue.
+  const applySavedCanvas = useCallback(
+    (saved: SavedCanvas, models: readonly DeviceModel[]): number => {
+      const { nodes: restoredNodes, edges: restoredEdges } = restoreCanvas(saved, models);
+      nodeIdCounter = Math.max(nodeIdCounter, highestNodeNumber(saved.nodes));
       const hydrate = ({ saved, model }: { saved: SavedNode; model?: DeviceModel }): CanvasNode[] => {
         const { id } = saved;
         if (saved.type === "device") {
@@ -398,9 +404,18 @@ function FlowCanvasInner() {
       };
       setNodes(restoredNodes.flatMap(hydrate));
       setEdges(restoredEdges);
-    }
+      const savedDevices = saved.nodes.filter((node) => node.type === "device").length;
+      const loadedDevices = restoredNodes.filter(({ saved: node, model }) => node.type === "device" && model).length;
+      return savedDevices - loadedDevices;
+    },
+    [setNodes, setEdges, buildDeviceNode, onChangeRectColor, onChangeText, onAutoFitText],
+  );
+
+  useEffect(() => {
+    if (restored) return;
+    if (savedCanvas) applySavedCanvas(savedCanvas, catalog);
     setRestored(true);
-  }, [restored, savedCanvas, catalog, setNodes, setEdges, buildDeviceNode, onChangeRectColor, onChangeText, onAutoFitText]);
+  }, [restored, savedCanvas, catalog, applySavedCanvas]);
 
   // Enregistrement automatique à chaque changement (y compris à chaque
   // frame d'un déplacement — un instantané de quelques dizaines de nœuds
@@ -429,6 +444,46 @@ function FlowCanvasInner() {
   // pose souvent plusieurs identiques d'affilée). Pas enregistrée : propre
   // à la session.
   const [lastSubpatchSize, setLastSubpatchSize] = useState<SubpatchSize>({ inputs: 8, outputs: 4 });
+
+  // Enregistrer le schéma dans un fichier sur le disque (voir schemaFile.ts),
+  // pour le garder ou l'envoyer à quelqu'un.
+  const onSaveFile = useCallback(async () => {
+    const snapshot = snapshotCanvas({ nodes: nodes.map(toSavedNode), edges: edges.map(toSavedEdge), viewport: getViewport() });
+    try {
+      await saveSchemaToDisk(buildSchemaFile(snapshot, catalog, customDeviceIds));
+    } catch (error) {
+      console.error(error);
+      window.alert("L'enregistrement du fichier a échoué — voir la console du navigateur pour le détail.");
+    }
+  }, [nodes, edges, getViewport, catalog, customDeviceIds]);
+
+  // Rouvrir un fichier : remplace le schéma en cours (après confirmation
+  // s'il n'est pas vide). Les appareils personnalisés du fichier qui
+  // manquent ici sont ajoutés au catalogue de CE navigateur — c'est ce qui
+  // permet d'ouvrir le schéma de quelqu'un d'autre. Un id déjà présent
+  // garde la version locale. La sauvegarde automatique prend ensuite le
+  // relais : le schéma ouvert sera là à la prochaine visite.
+  const onOpenFile = useCallback(
+    async (file: File) => {
+      const schema = parseSchemaFile(await file.text());
+      if (!schema) {
+        window.alert(`« ${file.name} » n'est pas un schéma fiche-halles lisible.`);
+        return;
+      }
+      if (nodes.length > 0 && !window.confirm("Remplacer le schéma en cours par celui du fichier ?")) return;
+      const knownIds = new Set(catalog.map((model) => model.id));
+      const missing = schema.customDevices.filter((model) => !knownIds.has(model.id));
+      missing.forEach(addCustomDevice);
+      // Catalogue complété passé tel quel : l'état du contexte ne sera à jour
+      // qu'au rendu suivant, trop tard pour ce chargement-ci.
+      const dropped = applySavedCanvas(schema.canvas, [...catalog, ...missing]);
+      if (schema.canvas.viewport) setViewport(schema.canvas.viewport);
+      if (dropped > 0) {
+        window.alert(`${dropped} appareil(s) du fichier sont inconnus de ce catalogue et n'ont pas pu être chargés.`);
+      }
+    },
+    [nodes.length, catalog, addCustomDevice, applySavedCanvas, setViewport],
+  );
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
@@ -631,6 +686,8 @@ function FlowCanvasInner() {
             hideUnusedPorts={hideUnusedPorts}
             onToggleHideUnusedPorts={() => setHideUnusedPorts((v) => !v)}
             onNewCanvas={onNewCanvas}
+            onSaveFile={onSaveFile}
+            onOpenFile={onOpenFile}
           />
         </Panel>
       </ReactFlow>

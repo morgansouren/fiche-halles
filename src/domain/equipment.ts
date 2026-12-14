@@ -36,9 +36,13 @@ export interface Port {
   // Précision physique optionnelle (ex. "optique ou cuivre"), purement
   // informative : n'intervient pas dans la validation des connexions.
   media?: string;
-  // Sous-groupe optionnel (ex. VLAN d'un switch réseau) : regroupe des
-  // ports sous un même intitulé/couleur sur la carte. Purement descriptif
-  // — n'intervient dans aucune règle de connexion.
+  // Sous-groupe optionnel : regroupe des ports sous un même intitulé.
+  // Carte horizontale (switch, rack HF) : intitulé/couleur au-dessus des
+  // ports (ex. VLAN). Carte à deux colonnes : les ports du groupe ont leur
+  // propre bouton masquer/afficher, au nom du groupe, au lieu d'entrer dans
+  // les paquets par protocole (ex. "MON" : retours/masters/talk de la Pro1,
+  // voir computePortGroups). N'intervient dans aucune règle de connexion,
+  // sauf les deux VLAN particulières "Link" et "Son" (domain/compatibility.ts).
   group?: string;
   // Toujours visible sur la carte : le port n'entre dans aucun groupe
   // masquable (voir computePortGroups, canvas/portVisibility.ts). Un

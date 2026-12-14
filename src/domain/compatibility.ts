@@ -19,12 +19,18 @@ import type { Port, PortDirection, Protocol } from "./equipment";
 // DVI/HDMI : le DVI-D porte le même signal vidéo numérique (TMDS) que
 // l'HDMI — un adaptateur passif suffit, mais l'image seulement (pas de
 // son : le DVI ne transporte pas d'audio).
+//
+// Dante/Ethernet : le Dante circule sur IP, par un câble Ethernet ordinaire
+// (RJ45/etherCON) — un port Dante se branche sur n'importe quel port
+// Ethernet (switch non administré, port réseau d'un appareil...). Seule
+// exception, sur un switch à VLAN : voir refusesDante plus bas.
 const compatibleProtocolPairs: [Protocol, Protocol][] = [
   ["Aux", "Analog"],
   ["Thunderbolt", "MiniDisplayPort"],
   ["Thunderbolt", "HDMI"],
   ["MiniDisplayPort", "HDMI"],
   ["DVI", "HDMI"],
+  ["Dante", "Ethernet"],
 ];
 
 function protocolsMatch(a: Protocol, b: Protocol): boolean {
@@ -37,15 +43,15 @@ function directionsCompatible(a: PortDirection, b: PortDirection): boolean {
   return a !== b; // une sortie ne peut se brancher que sur une entrée
 }
 
-// Deux groupes de ports (VLAN d'un switch réseau) dérogent à la règle
+// Les groupes de ports (VLAN d'un switch réseau) resserrent la règle
 // générale "même protocole" :
 // - "Link" (liaison inter-switch) : malgré son protocole Ethernet comme
 //   n'importe quel autre port du switch, ne se connecte JAMAIS à un port
-//   Ethernet ordinaire — seulement à un autre port "Link". Règle plus
-//   stricte que la correspondance de protocole, pas une exception à elle.
-// - "Son" : le VLAN audio d'un switch transporte aussi bien de l'Ethernet
-//   générique que du Dante (le Dante circule sur IP/Ethernet) — règle plus
-//   permissive que la correspondance de protocole, en plus d'elle.
+//   Ethernet ordinaire — seulement à un autre port "Link".
+// - une VLAN autre que "Son" (Lumière, Vidéo, Mgmt) refuse le Dante, bien
+//   qu'il soit compatible Ethernet : brancher l'audio dans la VLAN lumière
+//   est justement l'erreur de patch que ces VLAN servent à éviter. Un port
+//   Ethernet sans VLAN (Netgear, port réseau d'un appareil) l'accepte.
 function isLinkPort(port: Port): boolean {
   return port.group === "Link";
 }
@@ -54,15 +60,19 @@ function isSoundPort(port: Port): boolean {
   return port.group === "Son";
 }
 
+function refusesDante(port: Port, other: Port): boolean {
+  return other.protocol === "Dante" && port.protocol === "Ethernet" && port.group !== undefined && !isSoundPort(port);
+}
+
 // Règle métier : deux ports ne peuvent être reliés que si leurs directions
 // sont compatibles (pas de sortie vers sortie, ni d'entrée vers entrée) et
-// si leur protocole correspond — sous réserve des dérogations par groupe
+// si leur protocole correspond — sous réserve des restrictions par groupe
 // ci-dessus, qui priment sur la simple correspondance de protocole.
 export function canConnectPorts(a: Port, b: Port): boolean {
   if (!directionsCompatible(a.direction, b.direction)) return false;
 
   if (isLinkPort(a) || isLinkPort(b)) return isLinkPort(a) && isLinkPort(b);
+  if (refusesDante(a, b) || refusesDante(b, a)) return false;
 
-  if (protocolsMatch(a.protocol, b.protocol)) return true;
-  return (isSoundPort(a) && b.protocol === "Dante") || (isSoundPort(b) && a.protocol === "Dante");
+  return protocolsMatch(a.protocol, b.protocol);
 }

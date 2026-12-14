@@ -73,13 +73,20 @@ export interface SavedCanvas {
   viewport?: Viewport;
 }
 
+// Vérifie qu'un objet déjà décodé a bien la forme d'un instantané, au bon
+// numéro de format. Partagé avec l'ouverture d'un fichier (schemaFile.ts) :
+// un schéma relu depuis le disque passe par exactement les mêmes règles.
+export function parseSavedCanvas(parsed: unknown): SavedCanvas | null {
+  const candidate = parsed as Partial<SavedCanvas> | null;
+  if (candidate?.version !== FORMAT_VERSION || !Array.isArray(candidate.nodes) || !Array.isArray(candidate.edges)) return null;
+  return candidate as SavedCanvas;
+}
+
 export function loadCanvas(): SavedCanvas | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.version !== FORMAT_VERSION || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) return null;
-    return parsed as SavedCanvas;
+    return parseSavedCanvas(JSON.parse(raw));
   } catch {
     // JSON corrompu ou stockage indisponible : on démarre sur un canevas
     // vide plutôt que de faire planter l'appli.
@@ -87,9 +94,15 @@ export function loadCanvas(): SavedCanvas | null {
   }
 }
 
+// Instantané complet (avec son numéro de format) — ce qu'enregistrent la
+// sauvegarde automatique comme un fichier sur le disque.
+export function snapshotCanvas(canvas: Omit<SavedCanvas, "version">): SavedCanvas {
+  return { version: FORMAT_VERSION, ...canvas };
+}
+
 export function saveCanvas(canvas: Omit<SavedCanvas, "version">): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: FORMAT_VERSION, ...canvas }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotCanvas(canvas)));
   } catch {
     // Stockage indisponible (navigation privée, quota...) : le schéma
     // reste utilisable, il ne survivra juste pas à un rechargement.

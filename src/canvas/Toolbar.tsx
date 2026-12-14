@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import "./Toolbar.css";
 
 export type Tool = "pan" | "select" | "text" | "rect";
@@ -15,13 +16,28 @@ export interface ToolbarProps {
   // étant enregistré automatiquement, c'est la seule façon de repartir de
   // zéro d'un coup.
   onNewCanvas: () => void;
+  // Fichier sur le disque (voir schemaFile.ts) : enregistrer le schéma, ou
+  // en rouvrir un — le sien ou celui qu'on vous a envoyé.
+  onSaveFile: () => void;
+  onOpenFile: (file: File) => void;
 }
 
 // Barre d'outils de mise en page du canevas. Trois outils de glisser
 // (sélection multiple par boîte, note de texte libre, rectangle) et un
 // bouton bascule de vue (masquer les ports inutilisés) ; les futurs
 // outils viendront s'ajouter ici, dans le même panneau.
-export function Toolbar({ activeTool, onSelectTool, hideUnusedPorts, onToggleHideUnusedPorts, onNewCanvas }: ToolbarProps) {
+export function Toolbar({
+  activeTool,
+  onSelectTool,
+  hideUnusedPorts,
+  onToggleHideUnusedPorts,
+  onNewCanvas,
+  onSaveFile,
+  onOpenFile,
+}: ToolbarProps) {
+  // Champ fichier natif, caché : le bouton "Ouvrir…" le déclenche. Il marche
+  // dans tous les navigateurs, contrairement au sélecteur de Chrome/Edge.
+  const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="canvas-toolbar">
       <button
@@ -64,6 +80,35 @@ export function Toolbar({ activeTool, onSelectTool, hideUnusedPorts, onToggleHid
       >
         Nouveau schéma
       </button>
+      <button
+        type="button"
+        className="canvas-toolbar-button"
+        onClick={() => fileInputRef.current?.click()}
+        title="Ouvrir un schéma enregistré sur le disque (le vôtre ou celui qu'on vous a envoyé) — remplace le schéma en cours"
+      >
+        Ouvrir…
+      </button>
+      <button
+        type="button"
+        className="canvas-toolbar-button"
+        onClick={onSaveFile}
+        title="Enregistrer le schéma dans un fichier sur le disque, pour le garder ou le partager"
+      >
+        Enregistrer…
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Vidé tout de suite : sinon rouvrir le MÊME fichier ne
+          // déclencherait plus onChange (la valeur n'aurait pas changé).
+          event.target.value = "";
+          if (file) onOpenFile(file);
+        }}
+      />
     </div>
   );
 }

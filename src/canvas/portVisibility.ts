@@ -63,7 +63,21 @@ export function computePortGroups(allPorts: Port[]): PortGroupDef[] {
   const groups: PortGroupDef[] = [];
   // Ports marqués alwaysVisible : hors de tout groupe, donc jamais masqués
   // et sans bouton propre (un groupe vide n'est jamais créé ci-dessous).
-  const ports = allPorts.filter((p) => !p.alwaysVisible);
+  //
+  // Ports qui déclarent un groupe (Port.group) : un bouton par groupe, au
+  // nom du groupe, et ils sortent des paquets par protocole ci-dessous —
+  // sinon les 8 sorties XLR nommées de la Pro1 (Mon A/B, Masters, Talk)
+  // tomberaient dans un quatrième paquet "Aout 25-32", intitulé qui ne dit
+  // pas ce qu'il contient. Id préfixé ("group:MON") pour ne jamais
+  // rencontrer un id de paquet ("m", "o", "ain-1"...).
+  const visible = allPorts.filter((p) => !p.alwaysVisible);
+  const ports = visible.filter((p) => !p.group);
+  const named = new Map<string, Port[]>();
+  for (const port of visible) {
+    if (!port.group) continue;
+    if (!named.has(port.group)) named.set(port.group, []);
+    named.get(port.group)!.push(port);
+  }
 
   const analogIn = ports.filter((p) => p.protocol === "Analog" && p.direction === "in");
   const analogOut = ports.filter((p) => p.protocol === "Analog" && p.direction === "out");
@@ -78,6 +92,7 @@ export function computePortGroups(allPorts: Port[]): PortGroupDef[] {
   chunk(analogOut, CHUNK_SIZE).forEach((group, i) => {
     groups.push({ id: `aout-${i + 1}`, label: rangeLabel("Aout", i, group.length), ports: group });
   });
+  for (const [name, groupPorts] of named) groups.push({ id: `group:${name}`, label: name, ports: groupPorts });
   if (auxIn.length > 0) groups.push({ id: "axin", label: "AxIn", ports: auxIn });
   if (auxOut.length > 0) groups.push({ id: "axout", label: "AxOut", ports: auxOut });
   if (midi.length > 0) groups.push({ id: "m", label: "M", ports: midi });

@@ -66,7 +66,11 @@ the exported data file for the troubleshooting skill, without being entangled in
 Cross-protocol compatibility lives in `compatibleProtocolPairs` (`compatibility.ts`) and is **not
 transitive** — every pair must be declared explicitly. Current pairs: Aux↔Analog, Thunderbolt↔
 MiniDisplayPort, Thunderbolt↔HDMI, MiniDisplayPort↔HDMI, DVI↔HDMI (passive adapters; DVI carries
-no audio, so a DVI↔HDMI link is picture-only). There is deliberately no
+no audio, so a DVI↔HDMI link is picture-only), Dante↔Ethernet (Dante runs over plain Ethernet
+cabling). Switch VLAN groups only *tighten* this: `Link` ports connect only to `Link`, and an
+Ethernet port in a VLAN other than `Son` (Lumière/Vidéo/Mgmt) refuses Dante (`refusesDante`) — the
+mis-patch those VLANs exist to prevent; an ungrouped Ethernet port (Netgear, a device's network port)
+accepts it. The `Son` VLAN no longer needs its own Dante exception — the pair covers it. There is deliberately no
 Thunderbolt↔USB pair: the catalog's Thunderbolt ports are Thunderbolt 2 (Mini DP connector), which
 has no passive USB adapter — only Thunderbolt 3/4 (USB-C) is USB-compatible, so a future TB3 device
 needs its own protocol rather than a widened rule.
@@ -94,7 +98,12 @@ The user hand-edits `src/domain/catalog.ts` directly (adding real device models,
 device's port list (not a static enum). Analog In/Out are chunked into groups of 8; other protocols
 group as a whole (Aux, MIDI, "other" catch-all) or stay always-visible (Dante/AES50/Snake/Ethernet/
 Speakon/HDMI/MiniDisplayPort/SDI are never groupable; USB/Thunderbolt and the projector-style
-legacy/control protocols RGB/DVI/Serial/Remote fall in "other"). All groups
+legacy/control protocols RGB/DVI/Serial/Remote fall in "other"). A port with `Port.group` set
+leaves those protocol bundles and gets a button of its own, labelled with the group name (id
+`group:<name>`, placed after the Aout bundles) — e.g. the Pro1's 8 named XLR outs (Mon A/B, Masters,
+Talk Out) under "MON", which would otherwise have landed in a misleading "Aout 25-32". Only
+horizontal-layout devices used `group` before (as a heading), so this changed no built-in card; the
+creation form's "Groupe" field now drives it for custom devices too. All groups
 start hidden by default (`defaultHiddenGroups`), except Analog In on an `amplifier` category device
 (visible by default — a Nxamp only has 4, hiding them gains nothing), and every group of a
 `"video"`-discipline device (same reasoning: video devices have few ports). A catalog entry can
@@ -219,7 +228,7 @@ is presentation-only and intentionally does not live in `domain/catalog.ts`.
 
 **Device looks evoke each device's real physical appearance** (chassis/front-panel colors sampled
 from manufacturer photos). `deviceColors.ts` maps model **id** → look (`LOOK_BY_MODEL_ID` — by id,
-not name prefix, because appearance doesn't follow names: the DL16 is matte black like the M32R, not
+not name prefix, because appearance doesn't follow names: the DL16/DL231 are matte black like the M32R, not
 royal blue like the DL151/153/154/251; DN9680/9650 are Klark Teknik silver, not Midas blue).
 Physically identical models share a look; an unmapped id (custom devices) falls back to `"other"`.
 Each look has its own tokens `--device-<look>-bg` / `-text`, plus optional `-title` (brand marking
@@ -446,6 +455,31 @@ The diagram (nodes, edges, viewport) is autosaved to `localStorage` (`fiche-hall
   collide with restored ids. Adding a new node type means extending `SavedNode`, `toSavedNode` and
   the hydrate step. The toolbar's "Nouveau schéma" (with `confirm`) is the only way to clear it all.
 - The snapshot has a `version`; bump it if its shape changes incompatibly (old saves are then ignored).
+
+### Schema files on disk (`canvas/schemaFile.ts`)
+
+Toolbar "Enregistrer…" / "Ouvrir…" write/read a `.json` file entirely in the browser (no server),
+so a schema can be kept on disk or sent to someone who opens it from the GitHub Pages build. The
+file wraps the **same `SavedCanvas` snapshot** as the autosave (`snapshotCanvas`, validated on read
+by the shared `parseSavedCanvas`) in `{ format: "fiche-halles-schema", version, savedAt, canvas,
+customDevices }`.
+- `customDevices` embeds only the custom models actually placed: they live in the author's
+  `localStorage`, so without them the recipient's restore would drop those cards and their cables.
+  On open, models whose id is unknown locally are added via `addCustomDevice`; an id already present
+  keeps the local version. Because context state only updates next render, the open handler passes
+  `[...catalog, ...missing]` straight to the loader.
+- Loading goes through `applySavedCanvas` in `FlowCanvas.tsx`, shared with the startup restore; it
+  returns how many devices were dropped (unknown model) so the open handler can warn. The opened
+  schema then gets autosaved like any other change.
+- Save uses Chrome/Edge's `showSaveFilePicker` (choose folder + name; not in TS's DOM types, hence a
+  local type) and falls back to a plain `<a download>`. Open uses a hidden `<input type="file">`
+  (works everywhere), whose value is reset so re-opening the same file still fires `onChange`.
+- Playwright: neutralize `window.showSaveFilePicker` (init script) to get a catchable download, and
+  use `setInputFiles` on the hidden input to open.
+
+The toolbar buttons are `white-space: nowrap`: the `top-center` `<Panel>` is anchored at `left: 50%`
+and re-centred with a translate, so its shrink-to-fit width only gets the right half of the canvas
+and long labels wrapped onto several lines once there were enough buttons.
 
 ### Discipline tabs in the palette (`domain/equipment.ts`'s `Discipline`)
 

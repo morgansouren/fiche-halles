@@ -64,6 +64,7 @@ const LOOK_BY_MODEL_ID: Record<string, DeviceLook> = {
   "midas-pro1": "pro1",
   "midas-m32r": "midas-black",
   "dl16": "midas-black",
+  "dl231": "midas-black",
   "midas-m32c": "m32c",
   "yamaha-mg16xu": "mg",
   "dl151": "dl",
